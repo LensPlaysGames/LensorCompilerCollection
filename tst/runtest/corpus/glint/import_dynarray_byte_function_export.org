@@ -4,7 +4,7 @@
 #+begin_src glint
   import foo_dynarray_bytefun;
 
-  bar :: foo;
+  bar : [byte] foo;
 
   print bar;
 
@@ -15,7 +15,11 @@
 #+begin_src glint
   module foo_dynarray_bytefun;
 
-  export foo : [byte]() = "suck it\n";
+  export foo : [byte]() {
+    f : [byte];
+    f += "suck it\n";
+    f;
+  };
 #+end_src
 
 #+NAME: status
