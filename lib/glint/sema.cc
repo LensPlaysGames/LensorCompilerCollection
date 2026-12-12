@@ -3348,10 +3348,142 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
                 // Relevant dynamic array type
                 auto dyn_t = as<DynamicArrayType>(subscript->lhs()->type());
 
-                // TODO: Check that RHS is an array type (fixed, dynamic, or a view).
-                // If it is, check that it's element type is convertible to our element
-                // type.
-                // If it is, insert entire array.
+                // Check that RHS is an array type (fixed, dynamic, or a view).
+                if (not Analyse(&b->rhs())) {
+                    b->set_sema_errored();
+                    return;
+                }
+                if (
+                    is<ArrayType, ArrayViewType, DynamicArrayType>(
+                        b->rhs()->type()->strip_references()
+                    )
+                ) {
+                    // If it is, check that it's element type is convertible to our element
+                    // type.
+                    // Ensure rhs is convertible to dynamic array element type
+                    // If element types are EQUAL, increase lhs size and then do a memcpy.
+                    if (not Type::Equal(dyn_t->element_type(), b->rhs()->type()->strip_references()->elem())) {
+                        Error(
+                            b->location(),
+                            "Cannot insert to {} with value of type {} -- element type of inserted values, {}, is not equal to element type of container, {}",
+                            dyn_t,
+                            b->rhs()->type(),
+                            dyn_t->element_type(),
+                            b->rhs()->type()->elem()
+                        );
+                        b->set_sema_errored();
+                        return;
+                    }
+
+                    // If it is, insert entire array.
+                    if (auto fixarray_t = cast<ArrayType>(b->rhs()->type()->strip_references())) {
+                        auto dimension = fixarray_t->dimension();
+                        if (not dimension) {
+                            Error(
+                                b->rhs()->location(),
+                                "Cannot insert fixed array of zero elements to dynamic array"
+                            );
+                            b->set_sema_errored();
+                            return;
+                        }
+
+                        // dynarray_grow_if(container, container.size + array_size);
+                        auto grow_if = new (mod) CallExpr(
+                            named_template("dynarray_grow_if"),
+                            {subscript->lhs(),
+                             new (mod) IntegerLiteral(
+                                 dimension,
+                                 b->rhs()->location()
+                             )},
+                            b->location()
+                        );
+
+                        // memmove(&container[container.size], &container[i], container.size - i);
+                        auto memmove_dst = new (mod) BinaryExpr(
+                            TokenKind::Subscript,
+                            new (mod) MemberAccessExpr(subscript->lhs(), "data", b->lhs()->location()),
+                            new (mod) MemberAccessExpr(subscript->lhs(), "size", b->lhs()->location()),
+                            b->lhs()->location()
+                        );
+                        auto memmove_src = new (mod) BinaryExpr(
+                            TokenKind::Subscript,
+                            new (mod) MemberAccessExpr(subscript->lhs(), "data", b->lhs()->location()),
+                            subscript->rhs(),
+                            b->rhs()->location()
+                        );
+                        auto memmove_len = new (mod) BinaryExpr(
+                            TokenKind::Subtract,
+                            new (mod) MemberAccessExpr(subscript->lhs(), "size", b->lhs()->location()),
+                            subscript->rhs(),
+                            b->rhs()->location()
+                        );
+                        auto memmove_call
+                            = new (mod) CallExpr(
+                                new (mod) NameRefExpr(
+                                    "memmove",
+                                    mod.global_scope(),
+                                    b->location()
+                                ),
+                                {memmove_dst, memmove_src, memmove_len},
+                                b->location()
+                            );
+
+                        // memcpy(&container[i], &array[0], array_size);
+                        auto memcpy_dst = new (mod) BinaryExpr(
+                            TokenKind::Subscript,
+                            new (mod) MemberAccessExpr(subscript->lhs(), "data", b->lhs()->location()),
+                            subscript->rhs(),
+                            b->lhs()->location()
+                        );
+                        auto memcpy_src = new (mod) BinaryExpr(
+                            TokenKind::Subscript,
+                            b->rhs(),
+                            new (mod) IntegerLiteral(0, {}),
+                            b->rhs()->location()
+                        );
+                        auto memcpy_len = new (mod) IntegerLiteral(
+                            dimension,
+                            b->rhs()->location()
+                        );
+                        auto memcpy_call
+                            = new (mod) CallExpr(
+                                new (mod) NameRefExpr(
+                                    "memcpy",
+                                    mod.global_scope(),
+                                    b->location()
+                                ),
+                                {memcpy_dst, memcpy_src, memcpy_len},
+                                b->location()
+                            );
+
+                        //  container.size += array_size;
+                        auto size_update = new (mod) BinaryExpr(
+                            TokenKind::PlusEq,
+                            new (mod) MemberAccessExpr(subscript->lhs(), "size", b->lhs()->location()),
+                            memcpy_len,
+                            b->location()
+                        );
+
+                        auto insert_operation = new (mod) GroupExpr(
+                            {grow_if, memmove_call, memcpy_call, size_update},
+                            b->location()
+                        );
+
+                        *expr_ptr = insert_operation;
+                        LCC_ASSERT(
+                            Analyse(expr_ptr),
+                            "Dynamic array insert from fixed array failed sema (oops)"
+                        );
+
+                        return;
+                    }
+
+                    LCC_TODO(
+                        "Insert to {} from array type {}",
+                        *subscript->lhs()->type(),
+                        *b->rhs()->type()
+                    );
+                }
 
                 // Ensure rhs is convertible to dynamic array element type
                 if (not Convert(&b->rhs(), dyn_t->elem())) {
@@ -5235,6 +5367,7 @@ void lcc::glint::Sema::AnalyseCast(CastExpr* c) {
     auto* from = c->operand()->type();
     auto* to = c->type();
     if (to->is_reference()) {
+        // TODO: less cryptic error message
         Error(c->location(), "Invalid cast of rvalue to reference type");
         return;
     }
