@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build It (clang)
         run: |
-          cmake -G Ninja -B bldclang -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DFMT_MODULE=OFF -DUSE_LTO=OFF
+          cmake -G Ninja -B bldclang -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DFMT_MODULE=OFF -DUSE_LTO=OFF -DCMAKE_CXX_FLAGS="/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
           cmake --build bldclang --parallel
       - name: Build It (MSVC)
         run: |
