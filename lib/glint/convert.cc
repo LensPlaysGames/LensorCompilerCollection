@@ -164,6 +164,9 @@ auto lcc::glint::Sema::ConvertImpl(
         score += 1;
         if constexpr (PerformConversion)
             LValueToRValue(expr_ptr);
+// If not performing conversion, we still need to strip the reference...
+#undef from
+#define from (*expr_ptr)->type()->strip_references()
     }
 
     // Function types can be converted to their corresponding function pointer
@@ -354,11 +357,13 @@ auto lcc::glint::Sema::ConvertImpl(
             Type::Equal(to, bare_return_type)
             and Type::Equal(from, bare_parameter_type)
         ) {
-            *expr_ptr = new (mod) CallExpr(
-                c,
-                {*expr_ptr},
-                (*expr_ptr)->location()
-            );
+            if constexpr (PerformConversion) {
+                *expr_ptr = new (mod) CallExpr(
+                    c,
+                    {*expr_ptr},
+                    (*expr_ptr)->location()
+                );
+            }
             return Score(2);
         }
     }
