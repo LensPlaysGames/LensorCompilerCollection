@@ -2,7 +2,7 @@
 
 #+NAME: source
 #+begin_src glint
-  import foo_dynarray_bytefun
+  import foo_dynarray_bytefun;
 
   bar :: foo;
 
@@ -13,7 +13,7 @@
 
 #+NAME: source
 #+begin_src glint
-  module foo_dynarray_bytefun
+  module foo_dynarray_bytefun;
 
   export foo : [byte]() = "suck it\n";
 #+end_src
