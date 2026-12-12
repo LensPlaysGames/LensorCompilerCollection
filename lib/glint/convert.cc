@@ -335,6 +335,34 @@ auto lcc::glint::Sema::ConvertImpl(
     // Try deproceduring one last time.
     if (Deproceduring(expr_ptr)) return Score(1);
 
+    // If a user-defined conversion function exists, use that.
+    auto convert_functions = mod.function("convert");
+    for (auto& c : convert_functions) {
+        if (not c->function_type()
+            // Convert Function takes single parameter...
+            or c->function_type()->params().size() != 1)
+            continue;
+
+        auto* return_type = c->function_type()->return_type();
+        auto* parameter_type = c->function_type()->params().front().type;
+
+        auto* bare_return_type = return_type->strip_references();
+        auto* bare_parameter_type = parameter_type->strip_references();
+
+        if (
+            // Convert Function returns expected type
+            Type::Equal(to, bare_return_type)
+            and Type::Equal(from, bare_parameter_type)
+        ) {
+            *expr_ptr = new (mod) CallExpr(
+                c,
+                {*expr_ptr},
+                (*expr_ptr)->location()
+            );
+            return Score(2);
+        }
+    }
+
 #undef from
 
     return ConversionImpossible;

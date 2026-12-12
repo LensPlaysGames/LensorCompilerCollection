@@ -1,0 +1,44 @@
+================
+Structs are not implicity convertible to bool
+:fail_sema
+================
+
+foo_t :: struct {
+  x : int;
+};
+
+foo : foo_t;
+
+if foo, print `x`;
+
+---
+
+()
+
+================
+User-defined Convert Function
+================
+
+foo_t :: struct {
+  x : int;
+};
+
+convert : bool(x : foo_t)
+  return x.x;
+
+foo : foo_t;
+if foo, print `x`;
+
+---
+
+(block
+ (type_declaration)
+ (function_declaration (return (cast (cast (member_access (name))))))
+ (group
+  (variable_declaration)
+  (block
+   (call (name) (cast (unary_addressof (name))) (evaluated_constant) (evaluated_constant)) (name)))
+ (if
+  (call (function_declaration (return (cast (cast (member_access (name)))))) (cast (name)))
+  (block (call (name) (evaluated_constant))))
+ (return (integer_literal)))
