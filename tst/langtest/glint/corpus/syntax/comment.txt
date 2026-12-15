@@ -24,6 +24,7 @@ beans -]
 
 ================
 Nested Block Comment, Unbalanced
+:syntax_warn
 :syntax_error
 ================
 
