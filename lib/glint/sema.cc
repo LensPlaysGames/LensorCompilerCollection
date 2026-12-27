@@ -4251,8 +4251,10 @@ auto expand_template_parameter_references_type(
             auto parameter_index = std::distance(t->params().begin(), found_it);
             // TODO?: Ensure template parameter's constraint type is "valid" (i.e.
             // "expr" or "type" with argument being a type expression).
-            auto argument = args.at(usz(parameter_index));
-            *current_type = as<TypeExpr>(argument)->contained_type();
+            if (parameter_index < (ssize_t) args.size()) {
+                auto argument = args.at(usz(parameter_index));
+                *current_type = as<TypeExpr>(argument)->contained_type();
+            }
         }
     } else {
         for (auto t_child : (*current_type)->types_ref())
@@ -4283,8 +4285,10 @@ auto expand_template_parameter_references(
         );
         if (found_it != t->params().end()) {
             auto parameter_index = std::distance(t->params().begin(), found_it);
-            auto argument = args.at(usz(parameter_index));
-            *current_expr = argument;
+            if (parameter_index < (ssize_t) args.size()) {
+                auto argument = args.at(usz(parameter_index));
+                *current_expr = argument;
+            }
         }
     } else {
         // Search template body for template parameter references and fix them up
@@ -5288,6 +5292,7 @@ void lcc::glint::Sema::AnalyseCall(Expr** expr_ptr, CallExpr* expr) {
             func_type->params().size(),
             expr->args().size()
         );
+        expr->set_sema_errored();
     }
 
     /// Check that the arguments are convertible to the parameter types. This
