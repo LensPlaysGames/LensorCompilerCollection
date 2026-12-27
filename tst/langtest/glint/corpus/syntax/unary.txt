@@ -90,3 +90,15 @@ not 0;
 
 (block (unary_not (integer_literal)))
 
+================
+Unary not (in parens)
+:syntax
+================
+
+(not 0);
+
+---
+
+
+(block (unary_not (integer_literal)))
+

@@ -759,7 +759,7 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
         return Error(
             tok.location,
             ErrorId::Miscellaneous,
-            "Empty expression probably has unintended consequences."
+            "Empty expression probably has unintended consequences (expected expression, but got separator)."
         );
     }
 
@@ -916,6 +916,13 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
                 }
             }
 
+            if (not +ConsumeExpressionSeparator(ExpressionSeparator::Soft)) {
+                return Error(
+                    ErrorId::Expected,
+                    "Expected soft expression separator after 'match' object\n"
+                );
+            }
+
             lhs = new (*mod) MatchExpr(*object, {start_location, object->location()});
 
             if (not Consume(Tk::LBrace)) {
@@ -971,6 +978,13 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
 
             auto object = ParseExpr(current_precedence);
             if (not object) return object.diag();
+
+            if (not +ConsumeExpressionSeparator(ExpressionSeparator::Soft)) {
+                return Error(
+                    ErrorId::Expected,
+                    "Expected soft expression separator after 'switch' object\n"
+                );
+            }
 
             lhs = new (*mod) SwitchExpr(
                 *object,
@@ -1286,7 +1300,7 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
                     name = tok.text;
 
                     NextToken(); // yeet identifier
-                }
+                } else name = "";
                 auto element = ParseExpr();
                 if (not element) return element.diag();
                 elements.emplace_back(name, element.value());
@@ -1386,8 +1400,7 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
     // being parsed (i.e. a comma can be used to separate function arguments,
     // but not a function and it's arguments). Hope that makes sense.
 
-    // Eat soft expression separator
-    if (+ConsumeExpressionSeparator(ExpressionSeparator::Soft))
+    if (+AtExpressionSeparator(ExpressionSeparator::Soft))
         return lhs;
 
     /// The rules for operator precedence parsing are as follows:
@@ -1486,52 +1499,51 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
         NextToken();
     }
 
-    // TODO: Probably shouldn't consume separator, such that it may
-    // appropriately caught by whatever is parsing multiple expressions.
-    if (+ConsumeExpressionSeparator(ExpressionSeparator::Soft))
+    if (+AtExpressionSeparator(ExpressionSeparator::Soft))
         return lhs;
 
     /// While we’re at the start of an expression, if we’re not parsing
     /// a single-expression, parse call arguments.
     // Exception: parsed expression (would-be callee) must be an identifier or
     // a lambda or a number or a template.
-    // TODO: We may just want to parse a call even if we aren't at a
-    // "callable".
-    else if (IsCallable(*lhs)) {
-        std::vector<Expr*> args;
 
-        /// Ignore unary operators that could also be binary operators.
-        // FIXME: Do we actually need AtStartOfExpression? Or could we just do
-        // "not at end" (i.e. semicolon)?
-        // FIXME: Do we actually need to ignore unary/binary operators?
-        while (AtStartOfExpression() and not At(Tk::Minus, Tk::Plus)) {
-            auto expr = ParseExpr(CallPrecedence);
-            if (not expr) return expr.diag();
-            args.push_back(expr.value());
-        }
+    // else if (IsCallable(*lhs)) {
+    std::vector<Expr*> args;
 
-        /// If there are arguments, create a call expression.
-        if (not args.empty()) {
-            // Warning on multi-line call
-            const auto callee_location = lhs->location();
-            if (callee_location.seekable(context) and tok.location.seekable(context)) {
-                auto callee_location_info = lhs->location().seek_line_column(context);
-                auto current_location_info = tok.location.seek_line_column(context);
-                if (callee_location_info.line != current_location_info.line) {
-                    Warning(
-                        callee_location,
-                        ErrorId::Miscellaneous,
-                        "Multi-line Call; Did you forget an expression separator?"
-                    );
-                }
-            }
-            lhs = new (*mod) CallExpr(
-                lhs.value(),
-                std::move(args),
-                {lhs->location(), tok.location}
-            );
-        }
+    /// Ignore unary operators that could also be binary operators.
+    // FIXME: Do we actually need AtStartOfExpression? Or could we just do
+    // "not at end" (i.e. semicolon)?
+    // FIXME: Do we actually need to ignore unary/binary operators?
+    while (AtStartOfExpression() and not At(Tk::Minus, Tk::Plus)) {
+        auto expr = ParseExpr(CallPrecedence);
+        if (not expr) return expr.diag();
+        // a soft expression may be used to separate expressions
+        ConsumeExpressionSeparator(ExpressionSeparator::Soft);
+        args.push_back(expr.value());
     }
+
+    /// If there are arguments, create a call expression.
+    if (not args.empty()) {
+        // Warning on multi-line call
+        const auto callee_location = lhs->location();
+        if (callee_location.seekable(context) and tok.location.seekable(context)) {
+            auto callee_location_info = lhs->location().seek_line_column(context);
+            auto current_location_info = tok.location.seek_line_column(context);
+            if (callee_location_info.line != current_location_info.line) {
+                Warning(
+                    callee_location,
+                    ErrorId::Miscellaneous,
+                    "Multi-line Call; Did you forget an expression separator?"
+                );
+            }
+        }
+        lhs = new (*mod) CallExpr(
+            lhs.value(),
+            std::move(args),
+            {lhs->location(), tok.location}
+        );
+    }
+    // }
 
     // Eat any amount of commas following an expression
     while (+ConsumeExpressionSeparator(ExpressionSeparator::Soft));
@@ -1950,10 +1962,6 @@ auto lcc::glint::Parser::ParseIfExpr() -> Result<IfExpr*> {
     /// Parse condition, then, and else.
     auto cond = ParseExpr();
 
-    // NOTE: We "require" a soft expression separator here in the grammar, but
-    // we don't actually consume it /here/. We consume it as the last part of
-    // parsing the condition expression.
-
     // If at hard expression separator, check for the common error case of a
     // condition and then body missing a separator.
     if (At(TokenKind::Semicolon)) {
@@ -1972,6 +1980,16 @@ auto lcc::glint::Parser::ParseIfExpr() -> Result<IfExpr*> {
                 return e;
             }
         }
+    }
+
+    /// The grammar requires a soft expression separator here
+    if (not +ConsumeExpressionSeparator(ExpressionSeparator::Soft)) {
+        cond->print(true);
+        return Error(
+            tok.location,
+            ErrorId::Expected,
+            "Expected soft expression separator after 'if' condition\n"
+        );
     }
 
     auto then = ParseExpr();
@@ -2651,6 +2669,9 @@ auto lcc::glint::Parser::ParseType(isz current_precedence) -> Result<Type*> {
             // Function type.
             case Tk::LParen: {
                 auto type = ParseFuncSig(ty);
+                // TODO: if parsing as a function signature goes wrong, *but parsing as an
+                // expression goes right*, we should probably give an error denoting the
+                // mix-up and to remove the parens to cast, if that was intended.
                 if (not type) return type.diag();
                 ty = *type;
             } break;
@@ -2669,6 +2690,12 @@ auto lcc::glint::Parser::ParseWhileExpr() -> Result<WhileExpr*> {
     /// Parse condition and body.
     ScopeRAII sc{this, "while"};
     auto cond = ParseExpr();
+    if (not +ConsumeExpressionSeparator(ExpressionSeparator::Soft)) {
+        return Error(
+            ErrorId::Expected,
+            "Expected soft expression separator following while condition"
+        );
+    }
     auto body = ParseExpr();
     if (IsError(cond, body)) return GetDiag(cond, body).diag();
     return new (*mod) WhileExpr(cond.value(), body.value(), sc.scope, loc);

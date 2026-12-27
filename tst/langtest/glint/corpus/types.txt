@@ -10,6 +10,17 @@ void :int;
 
 
 ================
+Primitives (paren test)
+================
+(void :int);
+0;
+---
+(block
+ (cast (t_int))
+ (return (integer_literal)))
+
+
+================
 FFI
 ================
 void :cshort;
