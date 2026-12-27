@@ -750,13 +750,13 @@ void lcc::glint::Sema::AnalyseModule() {
             "    (malloc (capacity ((sizeof @dynarray.data) / 8)));\n"
             "};\n"
             "\n"
-            "__dynarray_initvalue :: template(capacity : expr, element_type : type) {\n"
+            "__dynarray_initvalue :: template(capacity : expr, element_type : type)\n"
             "  [element_type] !{\n"
-            "    .data element_type.ptr (malloc (capacity ((sizeof element_type) / 8))),\n"
+            "    .data (element_type.ptr malloc (capacity ((sizeof element_type) / 8))),\n"
             "    .size 0,\n"
             "    .capacity capacity\n"
             "  };\n"
-            "};\n"
+            "\n"
             "\n"
             ";; Grow the given dynamic array, multiplying it's capacity by `FACTOR`.\n"
             "__dynarray_grow :: template(dynarray : expr, factor : u32) {\n"
@@ -834,6 +834,8 @@ void lcc::glint::Sema::AnalyseModule() {
                 "Malformed sema template {}",
                 v->name()
             );
+
+            // fmt::print("template {} is {}\n", v->name(), v->init()->string(true));
 
             sema_templates.emplace_back(v->name(), as<TemplateExpr>(v->init()));
         }
@@ -2314,9 +2316,21 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
         /// We don't ever mark this as errored because there is no
         /// type that we *cannot* cast to, and the type this expr
         /// is supposed to have is known.
-        case Expr::Kind::Cast:
-            AnalyseCast(as<CastExpr>(expr));
-            break;
+        case Expr::Kind::Cast: {
+            auto* cast = as<CastExpr>(expr);
+
+            AnalyseCast(cast);
+
+            // if (
+            //     cast->operand()->type()->is_array()
+            //     and cast->type()->is_dynamic_array()
+            // ) {
+            //     apply_template(
+            //         "template(x : expr) (__foo :: [(typeof x).elem]; __foo += x;);",
+            //         {cast->operand()}
+            //     );
+            // }
+        } break;
 
         /// Intrinsics need to be analysed individually.
         case Expr::Kind::IntrinsicCall:
@@ -2372,64 +2386,6 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
             /// a problem.
             if (v->init()) {
                 auto* c = cast<CompoundLiteral>(v->init());
-                // An untyped compound literal initialiser is allowed for typed
-                // declarations.
-                if (c) {
-                    // Set the type of the compound literal from the type of the declaration,
-                    // if the compound literal's type isn't already explicitly declared.
-                    if (not c->type() or c->type()->is_unknown())
-                        *c->type_ref() = v->type();
-
-                    // TODO: This should be handled via CompoundType. Since we're still
-                    // waiting on that, this makes sure invalid code isn't produced silently.
-                    if (is<ArrayType, DynamicArrayType, ArrayViewType>(c->type())) {
-                        for (auto& m : c->values()) {
-                            if (not Convert(&m.value, c->type()->elem())) {
-                                Error(
-                                    m.value->location(),
-                                    "Compound Literal member of type {} is not convertible to array element type {}",
-                                    m.value->type(),
-                                    c->type()->elem()
-                                );
-                                v->set_sema_errored();
-                                return false;
-                            }
-                        }
-                    } else if (is<StructType>(c->type())) {
-                        auto s = as<StructType>(c->type());
-                        if (c->values().size() != s->members().size()) {
-                            Error(
-                                c->location(),
-                                "Compound Literal has invalid expression count to be converted to {}",
-                                c->type()
-                            );
-                            v->set_sema_errored();
-                            return false;
-                        }
-                        for (unsigned i = 0; i < c->values().size(); ++i) {
-                            auto& compound_literal_member_expression = c->values().at(i);
-                            if (not Convert(&compound_literal_member_expression.value, s->members().at(i).type)) {
-                                Error(
-                                    compound_literal_member_expression.value->location(),
-                                    "Compound Literal member of type {} is not convertible to struct member {} of type {}",
-                                    compound_literal_member_expression.name,
-                                    compound_literal_member_expression.value->type(),
-                                    s->members().at(i).type
-                                );
-                                v->set_sema_errored();
-                                return false;
-                            }
-                        }
-                    } else {
-                        Error(
-                            c->location(),
-                            "Sorry, but initialisation of values of {} type from compound literals is not yet supported",
-                            c->type()
-                        );
-                        v->set_sema_errored();
-                        return false;
-                    }
-                }
 
                 // TODO: CompoundType
                 // Has members. Each member has a type. The idea is this will be an
@@ -2440,23 +2396,18 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                 // of an array, then it can be converted to an array of the same size (or
                 // a dynamic array, or array view). Kind of like a tuple.
 
-                // TODO: I know the compound literal is *supposed* to be v->type() up
-                // above, and that's why we set it. But, what if it isn't? What if the
-                // compound's literal's expressions do not actually make the type that it
-                // is expected to make?
-
                 // compound literal initialiser for sum type
                 //     foo :sum_t !{ .member expression }
                 // should turn into
                 //     foo :sum_t;
                 //     foo.member := expression;
-                auto* s = cast<SumType>(v->type());
-                if (c and s) {
+                auto* sum_type = cast<SumType>(v->type());
+                if (c and sum_type) {
                     auto member = c->values().at(0);
                     usz member_index = usz(-1);
                     // TODO: Get index of named member
-                    for (usz i = 0; i < s->members().size(); ++i) {
-                        if (s->members().at(i).name == member.name) {
+                    for (usz i = 0; i < sum_type->members().size(); ++i) {
+                        if (sum_type->members().at(i).name == member.name) {
                             member_index = i;
                             break;
                         }
@@ -2477,8 +2428,8 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                         member.name,
                         v->location()
                     );
-                    member_access->finalise(s->struct_type(), member_index);
-                    member_access->type(s);
+                    member_access->finalise(sum_type->struct_type(), member_index);
+                    member_access->type(sum_type);
 
                     replacement.push_back(new (mod) BinaryExpr(
                         TokenKind::ColonEq,
@@ -2491,13 +2442,156 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
 
                     // Perform conversions (like lvalue to rvalue).
                     (void) Analyse(expr_ptr);
-                } else {
-                    if (not Convert(&v->init(), v->type())) Error(
+                } else if (c) {
+                    // An untyped compound literal initialiser is allowed for typed
+                    // declarations.
+                    // Set the type of the compound literal from the type of the declaration,
+                    // if the compound literal's type isn't already explicitly declared.
+                    if (not c->type() or c->type()->is_unknown())
+                        *c->type_ref() = v->type();
+
+                    // NOTE: compound literal initializer is non-empty, since an empty
+                    // compound literal is replaced with the default expression of the
+                    // expected type, and in this case that will be the variable's type.
+
+                    // TODO: This should be handled via CompoundType. Since we're still
+                    // waiting on that, this makes sure invalid code isn't produced silently.
+
+                    bool handled{false};
+                    std::vector<Expr*> replacement{};
+                    replacement.push_back(v);
+                    // struct representation of built-in types
+                    if (not handled and is<ArrayViewType, DynamicArrayType>(c->type())) {
+                        StructType* s{nullptr};
+                        if (auto view_type = cast<ArrayViewType>(c->type()))
+                            s = view_type->struct_type();
+                        else if (auto dyn_type = cast<DynamicArrayType>(c->type()))
+                            s = dyn_type->struct_type();
+                        else Diag::ICE("Unhandled");
+
+                        if (c->values().size() == s->members().size()) {
+                            LCC_ASSERT(s);
+                            bool convertible{true};
+                            size_t replacement_size_before = replacement.size();
+                            for (auto [expected_member, provided_value] : vws::zip(s->members(), c->values())) {
+                                if (not Convert(&provided_value.value, expected_member.type)) {
+                                    convertible = false;
+                                    break;
+                                }
+
+                                auto member_access = new (mod) MemberAccessExpr(
+                                    v,
+                                    expected_member.name,
+                                    {}
+                                );
+                                auto assign = new (mod) BinaryExpr(
+                                    TokenKind::ColonEq,
+                                    member_access,
+                                    provided_value.value,
+                                    {}
+                                );
+
+                                replacement.emplace_back(assign);
+                            }
+
+                            if (convertible)
+                                handled = true;
+                            else
+                                replacement.resize(replacement_size_before);
+                        }
+                    }
+                    if (not handled and is<ArrayType, DynamicArrayType, ArrayViewType>(c->type())) {
+                        for (auto [index, m] : vws::enumerate(c->values())) {
+                            fmt::print("c value {} : {}\n", m.name, m.value->string(true));
+                            if (not Convert(&m.value, c->type()->elem())) {
+                                Error(
+                                    m.value->location(),
+                                    "Compound Literal member of type {} is not convertible to array element type {}",
+                                    m.value->type(),
+                                    c->type()->elem()
+                                );
+                                v->set_sema_errored();
+                                return false;
+                            }
+
+                            auto subscript = new (mod) BinaryExpr(
+                                TokenKind::Subscript,
+                                v,
+                                new (mod) IntegerLiteral(index, {}),
+                                {}
+                            );
+                            auto assign = new (mod) BinaryExpr(
+                                TokenKind::ColonEq,
+                                subscript,
+                                m.value,
+                                {}
+                            );
+                            replacement.emplace_back(assign);
+                        }
+                    } else if (not handled and is<StructType>(c->type())) {
+                        auto struct_type = as<StructType>(c->type());
+                        if (c->values().size() != struct_type->members().size()) {
+                            Error(
+                                c->location(),
+                                "Compound Literal has invalid expression count to be converted to {}",
+                                c->type()
+                            );
+                            v->set_sema_errored();
+                            return false;
+                        }
+                        for (unsigned i = 0; i < c->values().size(); ++i) {
+                            auto& compound_literal_member_expression = c->values().at(i);
+                            if (not Convert(&compound_literal_member_expression.value, struct_type->members().at(i).type)) {
+                                Error(
+                                    compound_literal_member_expression.value->location(),
+                                    "Compound Literal member of type {} is not convertible to struct member {} of type {}",
+                                    compound_literal_member_expression.name,
+                                    compound_literal_member_expression.value->type(),
+                                    struct_type->members().at(i).type
+                                );
+                                v->set_sema_errored();
+                                return false;
+                            }
+
+                            auto member_access = new (mod) MemberAccessExpr(
+                                v,
+                                struct_type->members().at(i).name,
+                                {}
+                            );
+                            auto assign = new (mod) BinaryExpr(
+                                TokenKind::ColonEq,
+                                member_access,
+                                compound_literal_member_expression.value,
+                                {}
+                            );
+                            replacement.emplace_back(assign);
+                        }
+                    } else if (not handled) {
+                        Error(
+                            c->location(),
+                            "Sorry, but initialisation of values of {} type from compound literals is not yet supported",
+                            c->type()
+                        );
+                        v->set_sema_errored();
+                        return false;
+                    }
+
+                    LCC_ASSERT(not v->sema_errored());
+                    // technically, the variable declaration itself does not initialize
+                    // anything; since it's a complex type, the expressions have been added on
+                    // after...
+                    v->init() = nullptr;
+                    v->set_sema_done();
+                    *expr_ptr = new (mod) GroupExpr(replacement, {});
+                    LCC_ASSERT(Analyse(expr_ptr), "Compound literal initialization failed");
+                } else if (not Convert(&v->init(), v->type())) {
+                    Error(
                         v->init()->location(),
                         "Type of initialiser, {}, is not convertible to variable type {}",
                         v->init()->type(),
                         v->type()
                     );
+                    v->set_sema_errored();
                 }
             }
 
@@ -3488,6 +3582,10 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
 
                         return;
                     }
+
+                    // NOTE: We can probably use ".data" and ".size" accessors on both of these...
+                    // TODO: insert to dynamic array from array view
+                    // TODO: insert to dynamic array from another dynamic array
 
                     LCC_TODO(
                         "Insert to {} from array type {}",
@@ -5310,7 +5408,7 @@ void lcc::glint::Sema::AnalyseCall(Expr** expr_ptr, CallExpr* expr) {
     /// is one of the few places where we allow reference binding, so perform
     /// lvalue-to-rvalue conversion only if the parameter type is not a reference
     /// type. This is all handled transparently by Convert().
-    for (usz i = 0, end = std::min(expr->args().size(), func_type->params().size()); i < end; i++) {
+    for (usz i = 0, end = std::min(expr->args().size(), func_type->params().size()); i < end; ++i) {
         if (
             not Convert(
                 expr->args().data() + i,
