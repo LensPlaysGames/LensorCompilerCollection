@@ -2510,7 +2510,18 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                 v->set_sema_done();
 
             if (v->should_default_init()) {
-                // TODO: Handle warning/, report/
+                if (context->has_option("note/default-init")) {
+                    Note(
+                        v->location(),
+                        "Default Initialization Occured"
+                    );
+                }
+                if (context->has_option("warning/default-init")) {
+                    Warning(
+                        v->location(),
+                        "Default Initialization Occured"
+                    );
+                }
                 if (context->has_option("error/default-init")) {
                     Error(
                         v->location(),
