@@ -1,0 +1,16 @@
+* Every Language Has Its Pain Points
+
+** Don't use parens to cast, it will break parsing (either way)
+
+#+begin_src glint
+  type(expr);  ;; parsed as a function signature (broken)
+  (type)expr;  ;; maybe okay in some situations. adds unnecessary clutter.
+  type expr;   ;; "proper"
+#+end_src
+
+real world:
+#+begin_src glint
+  (int.ptr (malloc (8 ((sizeof int) / 8)))); ;; incorrect
+  (int.ptr malloc (8 ((sizeof int) / 8)));   ;; correct
+#+end_src
+
