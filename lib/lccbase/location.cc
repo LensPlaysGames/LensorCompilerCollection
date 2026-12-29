@@ -55,6 +55,9 @@ auto lcc::Location::seek(const lcc::Context* ctx) const -> LocInfo {
     const char* const data = f->data();
     info.line_start = data + pos;
 
+    // Used later in the line number calculation, to know where to stop
+    const char* effective_pos = data + pos;
+
     // Seek forward to the end of the line.
     const char* const end = data + f->size();
     LCC_ASSERT(len, "Location with zero length is not seekable");
@@ -71,6 +74,8 @@ auto lcc::Location::seek(const lcc::Context* ctx) const -> LocInfo {
         info.line_end = info.line_start;
         while (info.line_end < end and *info.line_end != '\n')
             ++info.line_end;
+
+        effective_pos = info.line_end;
     } else { // Not at EOF, proceeding as normal
         // Basically, if we are at a newline, move behind it.
         if (info.line_start > data and *info.line_start == '\n')
@@ -91,7 +96,7 @@ auto lcc::Location::seek(const lcc::Context* ctx) const -> LocInfo {
     // Determine the line and column number.
     // TODO: Use preprocessor define to allow 0 or 1 based line numbers?
     info.line = 1;
-    for (const char* d = data; d < info.line_end; ++d) {
+    for (const char* d = data; d < effective_pos; ++d) {
         if (*d == '\n') {
             ++info.line;
             info.col = 0;
@@ -121,9 +126,13 @@ auto lcc::Location::seek_line_column(const lcc::Context* ctx) const -> LocInfoSh
 
     /// Seek back to the start of the line.
     const char* const data = f->data();
-    const char* const end = f->data() + f->size();
-
     const char* line_start = data + pos;
+
+    // Used later in the line number calculation, to know where to stop
+    const char* effective_position = data + pos;
+
+    // Seek forward to the end of the line.
+    const char* const end = f->data() + f->size();
     LCC_ASSERT(len, "Location with zero length is not seekable");
     const char* line_end = data + pos + len - 1;
 
@@ -138,11 +147,13 @@ auto lcc::Location::seek_line_column(const lcc::Context* ctx) const -> LocInfoSh
         line_end = line_start;
         while (line_end < end and *line_end != '\n')
             ++line_end;
+
+        effective_position = line_end;
     }
 
     /// Determine the line and column number.
     info.line = 1;
-    for (const char* d = data; d < line_end; d++) {
+    for (const char* d = data; d < effective_position; d++) {
         if (*d == '\n') {
             info.line++;
             info.col = 0;
