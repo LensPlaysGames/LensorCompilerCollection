@@ -61,7 +61,7 @@ auto lcc::Location::seek(const lcc::Context* ctx) const -> LocInfo {
     info.line_end = data + pos + len - 1;
 
     // EOF, go back to valid text.
-    if (*info.line_start == '\0') {
+    if (*info.line_start == '\0' and info.line_start > data) {
         // Go back.
         --info.line_start;
         // Hopefully, we will get to human readable code.
@@ -110,9 +110,6 @@ auto lcc::Location::seek(const lcc::Context* ctx) const -> LocInfo {
 /// TODO: Lexer should create map that counts where in a file the lines start so
 /// we can do binary search on that instead of iterating over the entire file.
 auto lcc::Location::seek_line_column(const lcc::Context* ctx) const -> LocInfoShort {
-#if 1
-    return seek(ctx);
-#else
     LCC_ASSERT(ctx);
     LCC_ASSERT(seekable(ctx), "Cannot seek Location that is not seekable");
 
@@ -124,10 +121,28 @@ auto lcc::Location::seek_line_column(const lcc::Context* ctx) const -> LocInfoSh
 
     /// Seek back to the start of the line.
     const char* const data = f->data();
+    const char* const end = f->data() + f->size();
+
+    const char* line_start = data + pos;
+    LCC_ASSERT(len, "Location with zero length is not seekable");
+    const char* line_end = data + pos + len - 1;
+
+    // EOF, go back to valid text.
+    if (*line_start == '\0') {
+        // Go back.
+        --line_start;
+        // Hopefully, we will get to human readable code.
+        while (*line_start == '\n' and line_start > data)
+            --line_start;
+        // Reseek the EOL.
+        line_end = line_start;
+        while (line_end < end and *line_end != '\n')
+            ++line_end;
+    }
 
     /// Determine the line and column number.
     info.line = 1;
-    for (const char* d = data; d < data + pos; d++) {
+    for (const char* d = data; d < line_end; d++) {
         if (*d == '\n') {
             info.line++;
             info.col = 0;
@@ -138,5 +153,4 @@ auto lcc::Location::seek_line_column(const lcc::Context* ctx) const -> LocInfoSh
 
     /// Done!
     return info;
-#endif
 }

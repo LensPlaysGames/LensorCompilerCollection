@@ -8,22 +8,18 @@
 namespace lcc {
 class Context;
 
-/// A short decoded source location.
-struct LocInfoShort {
-    usz line{};
-    usz col{};
-};
-
 /// A decoded source location.
 struct LocInfo {
     usz line{};
     usz col{};
     const char* line_start{};
     const char* line_end{};
+};
 
-    constexpr operator LocInfoShort() const {
-        return {line, col};
-    }
+/// A short decoded source location.
+struct LocInfoShort {
+    usz line{};
+    usz col{};
 };
 
 /// A source range in a file.
