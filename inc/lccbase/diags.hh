@@ -81,6 +81,9 @@ private:
 public:
     static constexpr u8 ICE_EXIT_CODE = 17;
     static constexpr u8 FATAL_EXIT_CODE = 18;
+    // Should be `char`s and not `u8` for fmtlib to correctly display them
+    static constexpr char DIAG_UNDERLINE_CHAR = '~';
+    static constexpr char FIXIT_UNDERLINE_CHAR = '^';
 
     // Move constructor
     Diag(Diag&& other) noexcept

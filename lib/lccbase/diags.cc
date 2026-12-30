@@ -393,7 +393,7 @@ void lcc::Diag::print() {
 
         // Finally, print the underline itself.
         fmt::print(stderr, "{}{}", C(Bold), C(KindColour(kind)));
-        for (usz i = 0; i < range.size(); ++i) fmt::print(stderr, "~");
+        for (usz i = 0; i < range.size(); ++i) fmt::print(stderr, "{}", DIAG_UNDERLINE_CHAR);
         fmt::print(stderr, "{}\n", C(Reset));
     } else {
         // Special printer for multiline locations
@@ -465,7 +465,7 @@ void lcc::Diag::print() {
                     // Finally, print the underline itself.
                     fmt::print(stderr, "{}", C(Bold));
                     for (usz i = 0; i < insert_range.size(); ++i)
-                        fmt::print(stderr, "~");
+                        fmt::print(stderr, "{}", FIXIT_UNDERLINE_CHAR);
                     fmt::print(stderr, "{}\n", C(Reset));
                 } break;
             }
