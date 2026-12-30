@@ -210,29 +210,30 @@ lcc::usz lcc::Diag::PrintLinesAndGetMaximumLineNumberWidth(lcc::usz line, const 
 
     // TODO<2026-12-30>: More elegant way to do this
     for (const auto [i, rest] : vws::enumerate(vws::split(before, '\n'))) {
-        if (i != 0)
+        if (i != 0) {
             fmt::print(stderr, "\n");
+            ++cur_line;
+        }
         print_current_line_number_padded(cur_line, total_width);
         fmt::print(stderr, "{}", rgs::to<std::string>(rest));
-        ++cur_line;
     }
 
     for (const auto [i, rest] : vws::enumerate(vws::split(range, '\n'))) {
         if (i != 0) {
             fmt::print(stderr, "\n");
+            ++cur_line;
             print_current_line_number_padded(cur_line, total_width);
         }
         fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
-        ++cur_line;
     }
 
     for (const auto [i, rest] : vws::enumerate(vws::split(after, '\n'))) {
         if (i != 0) {
             fmt::print(stderr, "\n");
+            ++cur_line;
             print_current_line_number_padded(cur_line, total_width);
         }
         fmt::print(stderr, "{}", rgs::to<std::string>(rest));
-        ++cur_line;
     }
 
     fmt::print(stderr, "\n");
