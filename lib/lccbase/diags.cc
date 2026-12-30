@@ -200,16 +200,13 @@ static void print_current_line_number_padded(lcc::usz current_line, lcc::usz tot
     fmt::print(stderr, "{} | ", current_line);
 }
 
-void lcc::Diag::print_lines(lcc::usz line, const std::string& before, const std::string& range, const std::string& after) {
+lcc::usz lcc::Diag::PrintLinesAndGetMaximumLineNumberWidth(lcc::usz line, const std::string& before, const std::string& range, const std::string& after) {
     using enum Colour;
     Colours C(ShouldUseColour());
 
     const usz span_line_count = usz(rgs::distance(vws::split(before + range + after, '\n')));
     const usz total_width = NumberWidth(line + span_line_count);
     usz cur_line = line;
-
-    // Print the line up to the start of the location, the range in the right
-    // colour, and the rest of the line.
 
     // TODO<2026-12-30>: More elegant way to do this
     for (const auto [i, rest] : vws::enumerate(vws::split(before, '\n'))) {
@@ -239,6 +236,8 @@ void lcc::Diag::print_lines(lcc::usz line, const std::string& before, const std:
     }
 
     fmt::print(stderr, "\n");
+
+    return total_width;
 }
 
 void lcc::Diag::print() {
@@ -375,19 +374,17 @@ void lcc::Diag::print() {
         );
     }
 
+    // Determine the number of digits in the line number.
+    auto digits = NumberWidth(line);
+
+    // Print the line up to the start of the location, the range in the right
+    // colour, and the rest of the line.
     if (not location_is_multiline) {
         fmt::print(stderr, " {} | {}", line, before);
         fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), range, C(Reset));
         fmt::print(stderr, "{}\n", after);
-    } else
-        print_lines(line, before, range, after);
 
-    // Determine the number of digits in the line number.
-    const auto digits = NumberWidth(line);
-
-    // Underline the range.
-    // TODO: Multiline location underline calculation
-    if (not location_is_multiline) {
+        // Underline the range.
         // We first pad the line based on the number of digits in the line number
         // and append more spaces to line us up with the range.
         for (usz i = 0; i < digits + before.size() + sizeof("  | ") - 1; ++i)
@@ -397,6 +394,11 @@ void lcc::Diag::print() {
         fmt::print(stderr, "{}{}", C(Bold), C(KindColour(kind)));
         for (usz i = 0; i < range.size(); ++i) fmt::print(stderr, "~");
         fmt::print(stderr, "{}\n", C(Reset));
+    } else {
+        // Special printer for multiline locations
+        digits = PrintLinesAndGetMaximumLineNumberWidth(line, before, range, after);
+
+        // TODO: Multiline location underline calculation
     }
 
     // Print fixes
