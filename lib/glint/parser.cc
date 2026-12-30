@@ -1984,7 +1984,8 @@ auto lcc::glint::Parser::ParseIfExpr() -> Result<IfExpr*> {
 
     /// The grammar requires a soft expression separator here
     if (not +ConsumeExpressionSeparator(ExpressionSeparator::Soft)) {
-        cond->print(true);
+        if (cond)
+            cond->print(true);
         return Error(
             tok.location,
             ErrorId::Expected,
