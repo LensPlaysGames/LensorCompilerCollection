@@ -193,6 +193,54 @@ auto LocationLineRange(const Context& context, Location where) -> LineRanges {
 };
 } // namespace lcc::detail
 
+static void print_current_line_number_padded(lcc::usz current_line, lcc::usz total_width) {
+    using namespace lcc;
+    for (usz j = NumberWidth(current_line); j <= total_width; ++j)
+        fmt::print(stderr, " ");
+    fmt::print(stderr, "{} | ", current_line);
+}
+
+void lcc::Diag::print_lines(lcc::usz line, const std::string& before, const std::string& range, const std::string& after) {
+    using enum Colour;
+    Colours C(ShouldUseColour());
+
+    const usz span_line_count = usz(rgs::distance(vws::split(before + range + after, '\n')));
+    const usz total_width = NumberWidth(line + span_line_count);
+    usz cur_line = line;
+
+    // Print the line up to the start of the location, the range in the right
+    // colour, and the rest of the line.
+
+    // TODO<2026-12-30>: More elegant way to do this
+    for (const auto [i, rest] : vws::enumerate(vws::split(before, '\n'))) {
+        if (i != 0)
+            fmt::print(stderr, "\n");
+        print_current_line_number_padded(cur_line, total_width);
+        fmt::print(stderr, "{}", rgs::to<std::string>(rest));
+        ++cur_line;
+    }
+
+    for (const auto [i, rest] : vws::enumerate(vws::split(range, '\n'))) {
+        if (i != 0) {
+            fmt::print(stderr, "\n");
+            print_current_line_number_padded(cur_line, total_width);
+        }
+        fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
+        ++cur_line;
+    }
+
+    for (const auto [i, rest] : vws::enumerate(vws::split(after, '\n'))) {
+        if (i != 0) {
+            fmt::print(stderr, "\n");
+            print_current_line_number_padded(cur_line, total_width);
+        }
+        fmt::print(stderr, "{}", rgs::to<std::string>(rest));
+        ++cur_line;
+    }
+
+    fmt::print(stderr, "\n");
+}
+
 void lcc::Diag::print() {
     using enum Colour;
 
@@ -220,9 +268,10 @@ void lcc::Diag::print() {
 
     // Diagnostics to be printed after this one will be printed later.
     defer {
-        for (auto& [diag, print_before] : attached)
+        for (auto& [diag, print_before] : attached) {
             if (not print_before)
                 diag.print();
+        }
 
         // Not necessary but it may help conserve storage.
         attached.clear();
@@ -326,21 +375,12 @@ void lcc::Diag::print() {
         );
     }
 
-    // Print the line up to the start of the location, the range in the right
-    // colour, and the rest of the line.
-    for (const auto [i, rest] : vws::enumerate(vws::split(before, '\n')))
-        fmt::print(stderr, " {} | {}", line + usz(i), rgs::to<std::string>(rest));
-    for (const auto [i, rest] : vws::enumerate(vws::split(range, '\n')))
-        if (i != 0)
-            fmt::print(stderr, "\n {} | {}{}{}{}", line + usz(i), C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
-        else
-            fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
-    for (const auto [i, rest] : vws::enumerate(vws::split(after, '\n')))
-        if (i != 0)
-            fmt::print(stderr, "\n {} | {}", line + usz(i), rgs::to<std::string>(rest));
-        else
-            fmt::print(stderr, "{}", rgs::to<std::string>(rest));
-    fmt::print(stderr, "\n");
+    if (not location_is_multiline) {
+        fmt::print(stderr, " {} | {}", line, before);
+        fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), range, C(Reset));
+        fmt::print(stderr, "{}\n", after);
+    } else
+        print_lines(line, before, range, after);
 
     // Determine the number of digits in the line number.
     const auto digits = NumberWidth(line);

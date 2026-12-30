@@ -65,6 +65,9 @@ private:
     // would, either). Optional.
     std::vector<Fix> fixes{};
 
+    /// Multiline diagnostic printing
+    void print_lines(lcc::usz line, const std::string& before, const std::string& range, const std::string& after);
+
     /// Handle fatal error codes.
     void HandleFatalErrors();
 
