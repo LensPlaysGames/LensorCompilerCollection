@@ -328,9 +328,19 @@ void lcc::Diag::print() {
 
     // Print the line up to the start of the location, the range in the right
     // colour, and the rest of the line.
-    fmt::print(stderr, " {} | {}", line, before);
-    fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), range, C(Reset));
-    fmt::print(stderr, "{}\n", after);
+    for (const auto [i, rest] : vws::enumerate(vws::split(before, '\n')))
+        fmt::print(stderr, " {} | {}", line + usz(i), rgs::to<std::string>(rest));
+    for (const auto [i, rest] : vws::enumerate(vws::split(range, '\n')))
+        if (i != 0)
+            fmt::print(stderr, "\n {} | {}{}{}{}", line + usz(i), C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
+        else
+            fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
+    for (const auto [i, rest] : vws::enumerate(vws::split(after, '\n')))
+        if (i != 0)
+            fmt::print(stderr, "\n {} | {}", line + usz(i), rgs::to<std::string>(rest));
+        else
+            fmt::print(stderr, "{}", rgs::to<std::string>(rest));
+    fmt::print(stderr, "\n");
 
     // Determine the number of digits in the line number.
     const auto digits = NumberWidth(line);
