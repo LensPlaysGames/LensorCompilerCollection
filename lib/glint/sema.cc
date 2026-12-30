@@ -4360,7 +4360,7 @@ auto expand_template_parameter_references_type(
             auto parameter_index = std::distance(t->params().begin(), found_it);
             // TODO?: Ensure template parameter's constraint type is "valid" (i.e.
             // "expr" or "type" with argument being a type expression).
-            if (parameter_index < (ssize_t) args.size()) {
+            if (parameter_index < (ptrdiff_t) args.size()) {
                 auto argument = args.at(usz(parameter_index));
                 *current_type = as<TypeExpr>(argument)->contained_type();
             }
@@ -4394,7 +4394,7 @@ auto expand_template_parameter_references(
         );
         if (found_it != t->params().end()) {
             auto parameter_index = std::distance(t->params().begin(), found_it);
-            if (parameter_index < (ssize_t) args.size()) {
+            if (parameter_index < (ptrdiff_t) args.size()) {
                 auto argument = args.at(usz(parameter_index));
                 *current_expr = argument;
             }
