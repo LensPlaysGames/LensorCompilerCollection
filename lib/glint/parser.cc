@@ -1986,11 +1986,14 @@ auto lcc::glint::Parser::ParseIfExpr() -> Result<IfExpr*> {
     if (not +ConsumeExpressionSeparator(ExpressionSeparator::Soft)) {
         if (cond)
             cond->print(true);
-        return Error(
+
+        auto e = Error(
             tok.location,
             ErrorId::Expected,
             "Expected soft expression separator after 'if' condition\n"
         );
+        e.attach(Note(loc, "Regarding this 'if'"));
+        return e;
     }
 
     auto then = ParseExpr();
