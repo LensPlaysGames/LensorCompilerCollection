@@ -835,8 +835,6 @@ void lcc::glint::Sema::AnalyseModule() {
                 v->name()
             );
 
-            // fmt::print("template {} is {}\n", v->name(), v->init()->string(true));
-
             sema_templates.emplace_back(v->name(), as<TemplateExpr>(v->init()));
         }
     }
@@ -2380,11 +2378,44 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
             /// a function type, convert it to a function pointer type.
             v->type(DeclTypeDecay(v->type()));
 
-            /// Make sure the initialiser is convertible to that type. Note
-            /// that, if this fails, we do not mark this node as errored as
-            /// its type is well-formed; it's just the initialiser that has
-            /// a problem.
-            if (v->init()) {
+            // If we got to this point, the variable declaration itself is fine; the
+            // only possibility is that the initializer is ill-formed.
+            if (not v->sema_errored())
+                v->set_sema_done();
+
+            // Default Initialization
+            if (v->should_default_init()) {
+                if (context->has_option("note/default-init")) {
+                    Note(
+                        v->location(),
+                        "Default Initialization Occured"
+                    );
+                }
+                if (context->has_option("warning/default-init")) {
+                    Warning(
+                        v->location(),
+                        "Default Initialization Occured"
+                    );
+                }
+                if (context->has_option("error/default-init")) {
+                    Error(
+                        v->location(),
+                        "Default Initialization Occured"
+                    );
+                    v->set_sema_errored();
+                    return false;
+                }
+
+                auto initializer = DefaultInitialize(v);
+                if (not Analyse(&initializer))
+                    return false;
+
+                *expr_ptr = new (mod) GroupExpr({v, initializer}, v->location());
+
+                LCC_ASSERT(Analyse(expr_ptr));
+            }
+            // Explicit Initialization
+            else if (v->init()) {
                 auto* c = cast<CompoundLiteral>(v->init());
 
                 // TODO: CompoundType
@@ -2418,7 +2449,7 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                         member.name
                     );
 
-                    std::vector<Expr*> replacement;
+                    std::vector<Expr*> replacement{};
 
                     v->init() = nullptr;
                     replacement.push_back(v);
@@ -2454,12 +2485,8 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                     // compound literal is replaced with the default expression of the
                     // expected type, and in this case that will be the variable's type.
 
-                    // TODO: This should be handled via CompoundType. Since we're still
-                    // waiting on that, this makes sure invalid code isn't produced silently.
-
                     bool handled{false};
-                    std::vector<Expr*> replacement{};
-                    replacement.push_back(v);
+                    std::vector<Expr*> replacement{v};
                     // struct representation of built-in types
                     if (not handled and is<ArrayViewType, DynamicArrayType>(c->type())) {
                         StructType* s{nullptr};
@@ -2500,7 +2527,34 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                                 replacement.resize(replacement_size_before);
                         }
                     }
-                    if (not handled and is<ArrayType, DynamicArrayType, ArrayViewType>(c->type())) {
+                    // element-by-element compound literal initialization for array types
+                    if (not handled and is<ArrayType, DynamicArrayType>(c->type())) {
+                        v->init() = nullptr; // we will be constructing our own
+                        auto initializer = DefaultInitialize(v);
+                        if (not Analyse(&initializer))
+                            return false;
+                        replacement.emplace_back(initializer);
+                        if (is<DynamicArrayType>(c->type())) {
+                            // dynarray_grow_if(container, array_size);
+                            auto grow_if = new (mod) CallExpr(
+                                named_template("dynarray_grow_if"),
+                                {v,
+                                 new (mod) IntegerLiteral(
+                                     c->values().size(),
+                                     c->location()
+                                 )},
+                                v->location()
+                            );
+                            replacement.emplace_back(grow_if);
+
+                            auto size_update = new (mod) BinaryExpr(
+                                TokenKind::ColonEq,
+                                new (mod) MemberAccessExpr(v, "size", {}),
+                                new (mod) IntegerLiteral(c->values().size(), {}),
+                                {}
+                            );
+                            replacement.emplace_back(size_update);
+                        }
                         for (auto [index, m] : vws::enumerate(c->values())) {
                             if (not Convert(&m.value, c->type()->elem())) {
                                 Error(
@@ -2572,6 +2626,7 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                             );
                             replacement.emplace_back(assign);
                         }
+                        handled = true;
                     } else if (not handled) {
                         Error(
                             c->location(),
@@ -2583,11 +2638,7 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                     }
 
                     LCC_ASSERT(not v->sema_errored());
-                    // technically, the variable declaration itself does not initialize
-                    // anything; since it's a complex type, the expressions have been added on
-                    // after...
                     v->init() = nullptr;
-                    v->set_sema_done();
                     *expr_ptr = new (mod) GroupExpr(replacement, {});
                     LCC_ASSERT(Analyse(expr_ptr), "Compound literal initialization failed");
                 } else if (not Convert(&v->init(), v->type())) {
@@ -2605,39 +2656,6 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                 v->type()->is_dynamic_array()
                 and not IsExportedLinkage(v->linkage())
             ) curr_func->dangling_dynarrays().push_back(v);
-
-            if (not v->sema_errored())
-                v->set_sema_done();
-
-            if (v->should_default_init()) {
-                if (context->has_option("note/default-init")) {
-                    Note(
-                        v->location(),
-                        "Default Initialization Occured"
-                    );
-                }
-                if (context->has_option("warning/default-init")) {
-                    Warning(
-                        v->location(),
-                        "Default Initialization Occured"
-                    );
-                }
-                if (context->has_option("error/default-init")) {
-                    Error(
-                        v->location(),
-                        "Default Initialization Occured"
-                    );
-                    v->set_sema_errored();
-                    return false;
-                }
-
-                auto initializer = DefaultInitialize(v);
-                if (not Analyse(&initializer))
-                    return false;
-
-                *expr_ptr = new (mod) GroupExpr({v, initializer}, v->location());
-                LCC_ASSERT(Analyse(expr_ptr));
-            }
         } break;
 
         case Expr::Kind::ModuleDecl: {
@@ -3685,10 +3703,9 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
                                 new (mod) MemberAccessExpr(b->lhs(), "size", b->lhs()->location()),
                                 b->lhs()->location()
                             );
-                            auto memcpy_src = new (mod) BinaryExpr(
-                                TokenKind::Subscript,
+                            auto memcpy_src = new (mod) MemberAccessExpr(
                                 b->rhs(),
-                                new (mod) IntegerLiteral(0, {}),
+                                "data",
                                 b->rhs()->location()
                             );
                             auto memcpy_len = new (mod) IntegerLiteral(
@@ -3729,6 +3746,68 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
 
                         // If element types differ, load one element from rhs at a time, and store
                         // it into lhs as a converted value.
+                    } else if (auto dynarray_t = cast<DynamicArrayType>(rhs_t->strip_references())) {
+                        // If element types are EQUAL, increase lhs size and then do a memcpy.
+                        if (Type::Equal(lhs_t->elem(), dynarray_t->element_type())) {
+                            // TODO: Once we can get the length of a fixed array and a dynamic array
+                            // with the same syntax, we could write this as a sema template.
+
+                            // Ensure lhs.size + rhs.size < lhs.capacity. Otherwise, grow.
+                            auto increasing_size = new (mod) MemberAccessExpr(
+                                b->rhs(),
+                                "size",
+                                b->rhs()->location()
+                            );
+                            auto grow_if = new (mod) CallExpr(
+                                named_template("dynarray_grow_if"),
+                                {b->lhs(),
+                                 increasing_size},
+                                b->location()
+                            );
+
+                            // memcpy lhs.data[lhs.size], rhs.data[0], rhs.size;
+                            auto memcpy_dst = new (mod) BinaryExpr(
+                                TokenKind::Subscript,
+                                new (mod) MemberAccessExpr(b->lhs(), "data", b->lhs()->location()),
+                                new (mod) MemberAccessExpr(b->lhs(), "size", b->lhs()->location()),
+                                b->lhs()->location()
+                            );
+                            auto memcpy_src = new (mod) MemberAccessExpr(
+                                b->rhs(),
+                                "data",
+                                b->rhs()->location()
+                            );
+                            auto memcpy_call
+                                = new (mod) CallExpr(
+                                    new (mod) NameRefExpr(
+                                        "memcpy",
+                                        mod.global_scope(),
+                                        b->location()
+                                    ),
+                                    {memcpy_dst, memcpy_src, increasing_size},
+                                    b->location()
+                                );
+
+                            // lhs.size += rhs.size;
+                            auto size_update = new (mod) BinaryExpr(
+                                TokenKind::PlusEq,
+                                new (mod) MemberAccessExpr(b->lhs(), "size", b->lhs()->location()),
+                                increasing_size,
+                                b->location()
+                            );
+
+                            auto append_operation = new (mod) GroupExpr(
+                                {grow_if, memcpy_call, size_update},
+                                b->location()
+                            );
+
+                            *expr_ptr = append_operation;
+                            LCC_ASSERT(
+                                Analyse(expr_ptr),
+                                "Dynamic array append from dynamic array failed sema (oops)"
+                            );
+                            break;
+                        }
                     }
 
                     {
@@ -3866,9 +3945,11 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
 
         /// Pointer or array subscript.
         case TokenKind::Subscript: {
-            // A subscript is always an lvalue (if the thing being subscripted is),
-            // since it doesn't dereference.
-            b->set_lvalue(b->lhs()->is_lvalue());
+            // NOTE: a subscript is *not* an lvalue
+            //     foremost, this is not valid Glint: `array[0] := 8;`
+            //
+            // Subscript operation yields an _rvalue_ of *pointer* type.
+            // Dereferencing a pointer type gives an lvalue to the value pointed to.
 
             (void) Convert__RemoveReferences(&b->lhs());
             auto* ty = b->lhs()->type();
@@ -4123,6 +4204,7 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
 
             /// The RHS must be assignable to the LHS.
             if (not Convert(&b->rhs(), lhs_type)) {
+                b->print(true);
                 Error(
                     b->rhs()->location(),
                     "Type {} is not convertible to type {} (required by assignment)",
@@ -4481,6 +4563,15 @@ void lcc::glint::Sema::AnalyseCall_Template(Expr** expr_ptr, CallExpr* expr) {
             continue;
         }
 
+        if (not Analyse(expr->args().data() + i)) {
+            Error(
+                expr->args().at(i)->location(),
+                "Template argument failed analysis"
+            );
+            expr->set_sema_errored();
+            return;
+        }
+
         if (not Convert(expr->args().data() + i, t->params().at(i).type)) {
             // got
             auto* from = expr->args().at(i)->type();
@@ -4497,6 +4588,7 @@ void lcc::glint::Sema::AnalyseCall_Template(Expr** expr_ptr, CallExpr* expr) {
                 );
                 expr->set_sema_errored();
             } else {
+                expr->print(true);
                 Error(
                     expr->args().at(i)->location(),
                     "Type of argument {} is not convertible to parameter type {}",
