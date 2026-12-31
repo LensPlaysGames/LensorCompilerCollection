@@ -93,6 +93,7 @@ constexpr auto BinaryOrPostfixPrecedence(lcc::glint::TokenKind t) -> lcc::isz {
         case Tk::Exclam:
         case Tk::At:
         case Tk::Hash:
+        case Tk::SlashSlash:
         case Tk::PlusPlus:
         case Tk::MinusMinus:
         case Tk::StarStar:
@@ -265,6 +266,7 @@ constexpr auto MayStartAnExpression(lcc::glint::TokenKind kind) -> bool {
         case Tk::Apply:
             return true;
 
+        case Tk::SlashSlash:
         case Tk::Invalid:
         case Tk::Eof:
         case Tk::RParen:
@@ -1357,6 +1359,13 @@ auto lcc::glint::Parser::ParseExpr(isz current_precedence) -> ExprResult {
         case TokenKind::BitXOR:
         case TokenKind::Tilde:
             return Error(ErrorId::Expected, "Expected expression, got {}", ToString(tok.kind));
+
+        case TokenKind::SlashSlash:
+            return Error(
+                ErrorId::Expected,
+                "Expected expression, got {}. Did you mean to use ';;' to start a line comment?",
+                ToString(tok.kind)
+            );
 
         case TokenKind::Star:
             return Error(

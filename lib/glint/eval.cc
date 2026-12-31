@@ -269,6 +269,7 @@ auto lcc::glint::Expr::evaluate(Context* ctx, EvalResult& out, bool required) ->
                 case TokenKind::Apply:
                 case TokenKind::Continue:
                 case TokenKind::Break:
+                case TokenKind::SlashSlash:
                     Diag::ICE("Invalid prefix operator '{}'", ToString(u->op()));
                     LCC_UNREACHABLE();
             }
@@ -468,6 +469,7 @@ auto lcc::glint::Expr::evaluate(Context* ctx, EvalResult& out, bool required) ->
                 case TokenKind::Apply:
                 case TokenKind::Continue:
                 case TokenKind::Break:
+                case TokenKind::SlashSlash:
                     Diag::ICE("Invalid binary operator '{}'", ToString(b->op()));
                     LCC_UNREACHABLE();
             }

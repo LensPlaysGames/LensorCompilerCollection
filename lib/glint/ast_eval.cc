@@ -247,6 +247,7 @@ auto ASTEvaluator::eval_expr(Expr* expr) -> Expr* {
                 case TokenKind::BitNOT:
                     LCC_TODO("TODO: Implement unary operator {}", ToString(u->op()));
 
+                case TokenKind::SlashSlash:
                 case TokenKind::Invalid:
                 case TokenKind::Eof:
                 case TokenKind::Apply:
@@ -406,6 +407,7 @@ auto ASTEvaluator::eval_expr(Expr* expr) -> Expr* {
                 case TokenKind::Exclam:
                 case TokenKind::At:
                 case TokenKind::Hash:
+                case TokenKind::SlashSlash:
                 case TokenKind::PlusPlus:
                 case TokenKind::MinusMinus:
                 case TokenKind::StarStar:

@@ -4235,6 +4235,7 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
         case TokenKind::Exclam:
         case TokenKind::At:
         case TokenKind::Hash:
+        case TokenKind::SlashSlash:
         case TokenKind::PlusPlus:
         case TokenKind::MinusMinus:
         case TokenKind::StarStar:
@@ -6275,6 +6276,7 @@ void lcc::glint::Sema::AnalyseUnary(Expr** expr_ptr, UnaryExpr* u) {
         case TokenKind::BitXOR:
         case TokenKind::Continue:
         case TokenKind::Break:
+        case TokenKind::SlashSlash:
             Diag::ICE("Invalid prefix operator {}", ToString(u->op()));
             LCC_UNREACHABLE();
     }

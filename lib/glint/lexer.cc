@@ -528,6 +528,9 @@ void lcc::glint::Lexer::NextToken() {
             if (lastc == '=') {
                 tok.kind = TokenKind::SlashEq;
                 NextChar();
+            } else if (lastc == '/') {
+                tok.kind = TokenKind::SlashSlash;
+                NextChar();
             }
         } break;
 
@@ -1393,6 +1396,7 @@ auto lcc::glint::GlintToken::operator==(const GlintToken& rhs) const -> bool {
         case TokenKind::CULong:
         case TokenKind::CLongLong:
         case TokenKind::CULongLong:
+        case TokenKind::SlashSlash:
         case TokenKind::PlusPlus:
         case TokenKind::MinusMinus:
         case TokenKind::StarStar:
@@ -1505,6 +1509,7 @@ auto lcc::glint::ToString(Tk kind) -> std::string_view {
         case Tk::CULong: return "culong";
         case Tk::CLongLong: return "clonglong";
         case Tk::CULongLong: return "culonglong";
+        case Tk::SlashSlash: return "//";
         case Tk::PlusPlus: return "++";
         case Tk::MinusMinus: return "--";
         case Tk::StarStar: return "**";
@@ -1585,6 +1590,7 @@ auto lcc::glint::ToSource(
         case Tk::Gt: return {">"};
         case Tk::Le: return {"<="};
         case Tk::Ge: return {">="};
+        case Tk::SlashSlash: return {"//"};
         case Tk::PlusPlus: return {"++"};
         case Tk::MinusMinus: return {"--"};
         case Tk::StarStar: return {"**"};
