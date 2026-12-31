@@ -2502,7 +2502,6 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                     }
                     if (not handled and is<ArrayType, DynamicArrayType, ArrayViewType>(c->type())) {
                         for (auto [index, m] : vws::enumerate(c->values())) {
-                            fmt::print("c value {} : {}\n", m.name, m.value->string(true));
                             if (not Convert(&m.value, c->type()->elem())) {
                                 Error(
                                     m.value->location(),
@@ -2520,14 +2519,21 @@ auto lcc::glint::Sema::Analyse(Expr** expr_ptr, Type* expected_type) -> bool {
                                 new (mod) IntegerLiteral(index, {}),
                                 {}
                             );
+                            auto dereference = new (mod) UnaryExpr(
+                                TokenKind::Dereference,
+                                subscript,
+                                false,
+                                {}
+                            );
                             auto assign = new (mod) BinaryExpr(
                                 TokenKind::ColonEq,
-                                subscript,
+                                dereference,
                                 m.value,
                                 {}
                             );
                             replacement.emplace_back(assign);
                         }
+                        handled = true;
                     } else if (not handled and is<StructType>(c->type())) {
                         auto struct_type = as<StructType>(c->type());
                         if (c->values().size() != struct_type->members().size()) {
@@ -3641,7 +3647,9 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
                 // RHS is array with convertible element type
                 // TODO: What if LHS element type *is* an array type?
                 if (
-                    is<ArrayType, ArrayViewType, DynamicArrayType>(rhs_t->strip_references())
+                    is<ArrayType, ArrayViewType, DynamicArrayType>(
+                        rhs_t->strip_references()
+                    )
                 ) {
                     if (auto fixarray_t = cast<ArrayType>(rhs_t->strip_references())) {
                         auto dimension = fixarray_t->dimension();
@@ -3723,6 +3731,9 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
                         // it into lhs as a converted value.
                     }
 
+                    {
+                        Note(b->location(), "Here");
+                    }
                     LCC_TODO("Append to {} from array type {}", *lhs_t, *rhs_t);
                 }
 
