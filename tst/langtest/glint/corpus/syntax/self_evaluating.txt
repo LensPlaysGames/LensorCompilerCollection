@@ -150,7 +150,7 @@ Fractional "0.0"
 
 ================
 Fractional "0."
-:syntax
+:fail_parse
 ================
 
 0.;
@@ -390,7 +390,7 @@ Fractional Literal, 123456789.123456789
 ================
 Fractional Literal, 1.a
 :fail_parse
-:parse_warn
 ================
 1.a;
 ---
+()

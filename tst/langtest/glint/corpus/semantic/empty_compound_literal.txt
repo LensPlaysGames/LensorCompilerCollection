@@ -6,10 +6,7 @@ x : int !{};
 
 ---
 
-(block
- (return (cast
-  (variable_declaration (integer_literal))
-)))
+(block (return (cast (variable_declaration (integer_literal)))))
 
 ================
 Empty Compound Literal explicit cast to int
@@ -37,10 +34,11 @@ x :: [int] !{};
 
 ---
 
-(block
- (variable_declaration (compound_literal))
- (return (integer_literal)))
-
+(block (return (cast (cast (group
+ (variable_declaration)
+ (binary_assignment (member_access (variable_declaration)) (cast (call (name) (evaluated_constant))))
+ (binary_assignment (member_access (variable_declaration)) (evaluated_constant))
+ (binary_assignment (member_access (variable_declaration)) (evaluated_constant)))))))
 
 ================
 Empty Compound Literal implicit cast to return type in explicit return expression
@@ -96,7 +94,8 @@ x : [int]()
 ---
 
 (block
- (function_declaration (return (cast (compound_literal))))
+ (function_declaration
+  (return (compound_literal (cast (call (name) (evaluated_constant))) (integer_literal) (integer_literal))))
  (return (integer_literal)))
 
 ================
@@ -109,7 +108,8 @@ x : [int]()
 ---
 
 (block
- (function_declaration (return (cast (compound_literal))))
+ (function_declaration
+  (return (compound_literal (cast (call (name) (evaluated_constant))) (integer_literal) (integer_literal))))
  (return (integer_literal)))
 
 ================
@@ -122,5 +122,6 @@ x : [int]()
 ---
 
 (block
- (function_declaration (return (compound_literal)))
+ (function_declaration
+  (return (compound_literal (cast (call (name) (evaluated_constant))) (integer_literal) (integer_literal))))
  (return (integer_literal)))
