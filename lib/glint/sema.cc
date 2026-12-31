@@ -3855,6 +3855,10 @@ void lcc::glint::Sema::AnalyseBinary(Expr** expr_ptr, BinaryExpr* b) {
 
         /// Pointer or array subscript.
         case TokenKind::Subscript: {
+            // A subscript is always an lvalue (if the thing being subscripted is),
+            // since it doesn't dereference.
+            b->set_lvalue(b->lhs()->is_lvalue());
+
             (void) Convert__RemoveReferences(&b->lhs());
             auto* ty = b->lhs()->type();
 
