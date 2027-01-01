@@ -528,6 +528,9 @@ void lcc::glint::Lexer::NextToken() {
             if (lastc == '=') {
                 tok.kind = TokenKind::SlashEq;
                 NextChar();
+            } else if (lastc == '/') {
+                tok.kind = TokenKind::SlashSlash;
+                NextChar();
             }
         } break;
 
@@ -851,6 +854,9 @@ void lcc::glint::Lexer::NextNumber() {
         // Yeet prefix.
         if (base != 10) NextChar();
 
+        // Record the start of the number.
+        tok.text.clear();
+
         // Lex digits (and maybe digit separators).
         while (IsValidDigit(lastc) or lastc == DigitSeparator) {
             if (lastc != DigitSeparator) {
@@ -861,15 +867,6 @@ void lcc::glint::Lexer::NextNumber() {
             NextChar();
         }
 
-        // We need at least one digit.
-        if (tok.text.empty()) {
-            Error(
-                ErrorId::InvalidIntegerLiteral,
-                "Expected at least one {} digit",
-                name
-            );
-        }
-
         tok.location.len = (u16) Location::length_from_two_offsets_exclusive(
             start_location.pos,
             CurrentOffset()
@@ -878,6 +875,20 @@ void lcc::glint::Lexer::NextNumber() {
         // the final token in a file will be one longer.
         if (lastc == 0)
             tok.location.len += 1;
+
+        // We need at least one digit.
+        if (tok.text.empty()) {
+            Error(
+                Location(
+                    tok.location.pos + tok.location.len,
+                    1,
+                    tok.location.file_id
+                ),
+                ErrorId::InvalidIntegerLiteral,
+                "Expected at least one {} digit",
+                name
+            );
+        }
 
         // Actually parse the number.
         const char* cstr = tok.text.c_str();
@@ -916,7 +927,7 @@ void lcc::glint::Lexer::NextNumber() {
         }
 
         // ".00000..."
-        if (not IsDecimalDigit(lastc))
+        if (leading_zeroes != 0 and not IsDecimalDigit(lastc))
             return DecimalFraction{0, 0};
 
         ParseNumber("decimal_fraction", IsDecimalDigit, 10);
@@ -926,9 +937,6 @@ void lcc::glint::Lexer::NextNumber() {
             leading_zeroes
         };
     };
-
-    // Record the start of the number.
-    tok.text.clear();
 
     tok.integer_value = 0;
     tok.kind = TokenKind::Integer;
@@ -1388,6 +1396,7 @@ auto lcc::glint::GlintToken::operator==(const GlintToken& rhs) const -> bool {
         case TokenKind::CULong:
         case TokenKind::CLongLong:
         case TokenKind::CULongLong:
+        case TokenKind::SlashSlash:
         case TokenKind::PlusPlus:
         case TokenKind::MinusMinus:
         case TokenKind::StarStar:
@@ -1500,6 +1509,7 @@ auto lcc::glint::ToString(Tk kind) -> std::string_view {
         case Tk::CULong: return "culong";
         case Tk::CLongLong: return "clonglong";
         case Tk::CULongLong: return "culonglong";
+        case Tk::SlashSlash: return "//";
         case Tk::PlusPlus: return "++";
         case Tk::MinusMinus: return "--";
         case Tk::StarStar: return "**";
@@ -1580,6 +1590,7 @@ auto lcc::glint::ToSource(
         case Tk::Gt: return {">"};
         case Tk::Le: return {"<="};
         case Tk::Ge: return {">="};
+        case Tk::SlashSlash: return {"//"};
         case Tk::PlusPlus: return {"++"};
         case Tk::MinusMinus: return {"--"};
         case Tk::StarStar: return {"**"};

@@ -126,7 +126,8 @@ enum struct TokenKind {
     // PipeShip,    // <|>
     // EqShip,      // <=>
     // BangShip,    // <!>
-    PlusPlus, // ++
+    SlashSlash, // //
+    PlusPlus,   // ++
     Increment = PlusPlus,
     MinusMinus, // --
     Decrement = MinusMinus,

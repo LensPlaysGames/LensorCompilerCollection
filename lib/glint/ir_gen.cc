@@ -586,6 +586,7 @@ void glint::IRGen::generate_expression(glint::Expr* expr) {
                     Diag::ICE("IRGen:Glint: Increment and decrement unary expressions should have been lowered to assignment and suchlike during semantic analysis");
 
                 // NOT a unary operator
+                case TokenKind::SlashSlash:
                 case TokenKind::Invalid:
                 case TokenKind::Eof:
                 case TokenKind::LParen:
@@ -978,6 +979,7 @@ void glint::IRGen::generate_expression(glint::Expr* expr) {
                 case TokenKind::True:
                 case TokenKind::False:
                 case TokenKind::While:
+                case TokenKind::SlashSlash:
                 case TokenKind::PlusPlus:
                 case TokenKind::MinusMinus:
                 case TokenKind::StarStar:
