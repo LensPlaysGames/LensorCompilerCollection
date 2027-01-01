@@ -5428,7 +5428,7 @@ void lcc::glint::Sema::AnalyseCall(Expr** expr_ptr, CallExpr* expr) {
                 // to implement, I'll wait until I really feel like it.
                 e.attach(Note(
                     GetRightmostLocation(expr->callee()),
-                    "You probablly forgot a ';' around here somewhere. "
+                    "You probably forgot a ';' around here somewhere. "
                     "We thought about inserting it for you but got worried you'd get annoyed."
                 ));
             }
