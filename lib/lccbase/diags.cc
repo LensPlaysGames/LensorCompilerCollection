@@ -193,6 +193,54 @@ auto LocationLineRange(const Context& context, Location where) -> LineRanges {
 };
 } // namespace lcc::detail
 
+static void print_current_line_number_padded(lcc::usz current_line, lcc::usz total_width) {
+    using namespace lcc;
+    for (usz j = NumberWidth(current_line); j <= total_width; ++j)
+        fmt::print(stderr, " ");
+    fmt::print(stderr, "{} | ", current_line);
+}
+
+lcc::usz lcc::Diag::PrintLinesAndGetMaximumLineNumberWidth(lcc::usz line, const std::string& before, const std::string& range, const std::string& after) {
+    using enum Colour;
+    Colours C(ShouldUseColour());
+
+    const usz span_line_count = usz(rgs::distance(vws::split(before + range + after, '\n')));
+    const usz total_width = NumberWidth(line + span_line_count);
+    usz cur_line = line;
+
+    // TODO<2026-12-30>: More elegant way to do this
+    for (const auto [i, rest] : vws::enumerate(vws::split(before, '\n'))) {
+        if (i != 0) {
+            fmt::print(stderr, "\n");
+            ++cur_line;
+        }
+        print_current_line_number_padded(cur_line, total_width);
+        fmt::print(stderr, "{}", rgs::to<std::string>(rest));
+    }
+
+    for (const auto [i, rest] : vws::enumerate(vws::split(range, '\n'))) {
+        if (i != 0) {
+            fmt::print(stderr, "\n");
+            ++cur_line;
+            print_current_line_number_padded(cur_line, total_width);
+        }
+        fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), rgs::to<std::string>(rest), C(Reset));
+    }
+
+    for (const auto [i, rest] : vws::enumerate(vws::split(after, '\n'))) {
+        if (i != 0) {
+            fmt::print(stderr, "\n");
+            ++cur_line;
+            print_current_line_number_padded(cur_line, total_width);
+        }
+        fmt::print(stderr, "{}", rgs::to<std::string>(rest));
+    }
+
+    fmt::print(stderr, "\n");
+
+    return total_width;
+}
+
 void lcc::Diag::print() {
     using enum Colour;
 
@@ -220,9 +268,10 @@ void lcc::Diag::print() {
 
     // Diagnostics to be printed after this one will be printed later.
     defer {
-        for (auto& [diag, print_before] : attached)
+        for (auto& [diag, print_before] : attached) {
             if (not print_before)
                 diag.print();
+        }
 
         // Not necessary but it may help conserve storage.
         attached.clear();
@@ -326,18 +375,17 @@ void lcc::Diag::print() {
         );
     }
 
+    // Determine the number of digits in the line number.
+    auto digits = NumberWidth(line);
+
     // Print the line up to the start of the location, the range in the right
     // colour, and the rest of the line.
-    fmt::print(stderr, " {} | {}", line, before);
-    fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), range, C(Reset));
-    fmt::print(stderr, "{}\n", after);
-
-    // Determine the number of digits in the line number.
-    const auto digits = NumberWidth(line);
-
-    // Underline the range.
-    // TODO: Multiline location underline calculation
     if (not location_is_multiline) {
+        fmt::print(stderr, " {} | {}", line, before);
+        fmt::print(stderr, "{}{}{}{}", C(Bold), C(KindColour(kind)), range, C(Reset));
+        fmt::print(stderr, "{}\n", after);
+
+        // Underline the range.
         // We first pad the line based on the number of digits in the line number
         // and append more spaces to line us up with the range.
         for (usz i = 0; i < digits + before.size() + sizeof("  | ") - 1; ++i)
@@ -345,8 +393,13 @@ void lcc::Diag::print() {
 
         // Finally, print the underline itself.
         fmt::print(stderr, "{}{}", C(Bold), C(KindColour(kind)));
-        for (usz i = 0; i < range.size(); ++i) fmt::print(stderr, "~");
+        for (usz i = 0; i < range.size(); ++i) fmt::print(stderr, "{}", DIAG_UNDERLINE_CHAR);
         fmt::print(stderr, "{}\n", C(Reset));
+    } else {
+        // Special printer for multiline locations
+        digits = PrintLinesAndGetMaximumLineNumberWidth(line, before, range, after);
+
+        // TODO: Multiline location underline calculation
     }
 
     // Print fixes
@@ -412,7 +465,7 @@ void lcc::Diag::print() {
                     // Finally, print the underline itself.
                     fmt::print(stderr, "{}", C(Bold));
                     for (usz i = 0; i < insert_range.size(); ++i)
-                        fmt::print(stderr, "~");
+                        fmt::print(stderr, "{}", FIXIT_UNDERLINE_CHAR);
                     fmt::print(stderr, "{}\n", C(Reset));
                 } break;
             }
