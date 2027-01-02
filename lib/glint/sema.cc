@@ -1,5 +1,7 @@
 #include <glint/sema.hh>
 
+#include <hdronly/lcc/fixcompilers.hh>
+
 #include <hdronly/object/elf.h>
 #include <object/elf.hh>
 
